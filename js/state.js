@@ -64,10 +64,15 @@ export function createInitialState() {
 
     // 5. Water Level & Flow State
     water: {
-      levelPct: 62.0,
-      levelMm: 124.0,
+      levelPct: 45.0,
+      baseLevelPct: 45.0,
+      riseRatePctPerSec: 0.45,
+      levelMm: 90.0,
+      surfaceY: 450.0,
       minPct: 15.0,
       maxPct: 98.0,
+      floodWarningPct: 78.0,
+      isFlooding: false,
       flowRate: 1.0,
       wavePhase: 0.0,
       wheelAngleRad: 0.0,
@@ -142,11 +147,20 @@ export function updateWaterState(dt) {
   const t = GAME_STATE.timer.elapsedSec;
   const wind = GAME_STATE.wind.effectiveStrength;
 
+  // Gradually raise base water level throughout gameplay
+  water.baseLevelPct = Math.min(
+    water.maxPct,
+    water.baseLevelPct + water.riseRatePctPerSec * dt
+  );
+
   water.levelPct = Math.max(
     water.minPct,
-    Math.min(water.maxPct, 60 + Math.sin(t * 0.45) * 9 + wind * 14)
+    Math.min(water.maxPct, water.baseLevelPct + Math.sin(t * 0.45) * 4 + wind * 6)
   );
   water.levelMm = Math.round(water.levelPct * 2);
+  // Maps water level % to canvas Y coordinate (higher % = higher water = smaller Y)
+  water.surfaceY = 475 - (water.levelPct / 100) * 165;
+  water.isFlooding = water.levelPct >= water.floodWarningPct;
   water.flowRate = 0.5 + wind * 1.5;
   water.wavePhase = (water.wavePhase + dt * (28 + wind * 65)) % 60;
   water.wheelAngleRad += dt * (0.35 + wind * 1.1);
