@@ -76,6 +76,9 @@ export class Level2Finale {
       this.micrometer.applyImpulse("b", -this.movingLull.dir * 1.9);
     }
 
+    // Update base wind first so moving lull reduction isn't overwritten
+    this.wind.update(dt);
+
     // Stall wind slightly when the moving lull overlaps the center bridge tower
     const lullCenter = this.movingLull.x + this.movingLull.width / 2;
     const overCenter = Math.abs(lullCenter - 451) < 95;
@@ -83,7 +86,6 @@ export class Level2Finale {
       GAME_STATE.wind.effectiveStrength = Math.max(0.08, GAME_STATE.wind.effectiveStrength * 0.45);
     }
 
-    this.wind.update(dt);
     updateWaterState(dt);
     this.micrometer.update(dt);
     this.levers.update(dt);
