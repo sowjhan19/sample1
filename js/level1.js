@@ -49,6 +49,7 @@ export class Level1Tutorial {
       calibratedBridge: false,
       marbleCrossed: false,
     };
+    this.lullsEnabled = false;
     this.completed = false;
   }
 
@@ -70,6 +71,16 @@ export class Level1Tutorial {
     if (calibrated >= 1 && GAME_STATE.bridges[0].status === "CALIBRATED") {
       this.steps.calibratedBridge = true;
     }
+
+    // Introduce cycling stalling gust lulls after basic alignment & calibration are learned
+    if (!this.lullsEnabled && this.steps.dialedThimble && this.steps.calibratedBridge) {
+      this.lullsEnabled = true;
+      this.wind.couplingStrength = 1.0;
+      this.wind.lullIntervalSec = 14;
+      this.wind.lullDurationSec = 4.0;
+      this.wind.lullCooldown = 2.0; // First lull arrives shortly after mastering basics
+    }
+
     if (GAME_STATE.marbles.totalCrossings >= 1) {
       this.steps.marbleCrossed = true;
     }
@@ -133,6 +144,10 @@ export class Level1Tutorial {
       ctx.fillStyle = done ? "#34d399" : "#cbd5e1";
       ctx.fillText(`${done ? "✓" : "○"} ${label}`, x + 12, y + 48 + i * 22);
     });
+    if (this.lullsEnabled && !this.completed) {
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText("⚠ Gust lulls active — hold alignment!", x + 12, y + 108);
+    }
     ctx.restore();
   }
 
