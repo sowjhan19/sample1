@@ -92,7 +92,10 @@ export class Level2Finale {
 
     if (GAME_STATE.marbles.totalCrossings >= this.targetCrossings) {
       this.won = true;
-    } else if (GAME_STATE.timer.countdownSec <= 0) {
+    } else if (
+      GAME_STATE.timer.countdownSec <= 0 ||
+      GAME_STATE.controlLevers.every((l) => l.submerged)
+    ) {
       this.failed = true;
     }
   }
@@ -148,22 +151,26 @@ export class Level2Finale {
 
     ctx.font = '700 12px Consolas, "Courier New", monospace';
     ctx.fillStyle = this.won ? "#34d399" : this.failed ? "#fb7185" : "#fbbf24";
+    const allSubmerged = GAME_STATE.controlLevers.every((l) => l.submerged);
     ctx.fillText(
       this.won
         ? "FINALE CLEARED!"
         : this.failed
-          ? "TIME EXPIRED"
+          ? allSubmerged
+            ? "ALL LEVERS SUBMERGED"
+            : "TIME EXPIRED"
           : "LEVEL 2: HIGH-PRESSURE FINALE",
       x + 12,
       y + 22
     );
 
+    const activeLevers = GAME_STATE.controlLevers.filter((l) => l.usable).length;
     ctx.font = '11px Consolas, "Courier New", monospace';
     ctx.fillStyle = "#e2e8f0";
-    ctx.fillText(`Crossings: ${GAME_STATE.marbles.totalCrossings} / ${this.targetCrossings}`, x + 12, y + 46);
-    ctx.fillText(`Time Left: ${GAME_STATE.timer.countdownSec.toFixed(1)}s`, x + 12, y + 66);
+    ctx.fillText(`Crossings: ${GAME_STATE.marbles.totalCrossings} / ${this.targetCrossings}`, x + 12, y + 44);
+    ctx.fillText(`Time Left: ${GAME_STATE.timer.countdownSec.toFixed(1)}s  |  Levers: ${activeLevers}/3`, x + 12, y + 64);
     ctx.fillStyle = GAME_STATE.water.isFlooding ? "#fb7185" : "#38bdf8";
-    ctx.fillText(`Water: ${Math.round(GAME_STATE.water.levelPct)}% (Next rise: ${GAME_STATE.water.riseTimerSec.toFixed(1)}s)`, x + 12, y + 86);
+    ctx.fillText(`Water: ${Math.round(GAME_STATE.water.levelPct)}% (Next rise: ${GAME_STATE.water.riseTimerSec.toFixed(1)}s)`, x + 12, y + 84);
     if (allDone) {
       ctx.fillStyle = "#94a3b8";
       ctx.fillText("Press R to restart", x + 12, y + 102);
