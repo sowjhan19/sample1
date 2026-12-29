@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Kinetic Micrometer</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="badge">KM-01</span>
+        <h1>The Kinetic Micrometer</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="label">Turn</span>
+          <span id="hud-turn" class="value">1</span>
+        </div>
+        <div class="stat">
+          <span class="label">Active</span>
+          <span id="hud-player" class="value accent-cyan">Alpha</span>
+        </div>
+        <div class="stat">
+          <span class="label">Impulse</span>
+          <span id="hud-impulse" class="value">0.00 mm</span>
+        </div>
+        <div class="stat">
+          <span class="label">Score</span>
+          <span id="hud-score" class="value">0 : 0</span>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-end-turn" class="btn">End Turn</button>
+        <button id="btn-reset" class="btn btn-secondary">Reset</button>
+      </div>
+    </header>
+
+    <main class="canvas-stage">
+      <canvas id="game-canvas"></canvas>
+      <div id="status-banner" class="status-banner">
+        Drag a unit to aim and set kinetic impulse. Release to launch.
+      </div>
+    </main>
+
+    <footer class="footer-bar">
+      <span>Grid: 1.00 mm precision &bull; Click &amp; drag your unit to launch</span>
+      <span>Shortcuts: <kbd>R</kbd> Reset &bull; <kbd>Space</kbd> End Turn</span>
+    </footer>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
