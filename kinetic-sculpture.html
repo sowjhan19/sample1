@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wind-Powered Kinetic Sculpture — 2D Canvas</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #0d131a;
+      color: #e6edf3;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px;
+    }
+    .frame {
+      width: min(1040px, 100%);
+      border: 1px solid #2b3848;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      background: #101923;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: #131c27;
+      border-bottom: 1px solid #243142;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.82rem;
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    button {
+      background: #1d2a3a;
+      color: #e6edf3;
+      border: 1px solid #33465d;
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    button:hover { background: #26374d; border-color: #60a5fa; }
+    input[type="range"] { accent-color: #38bdf8; cursor: pointer; }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+    }
+    .stat { color: #94a3b8; }
+    .stat strong { color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <strong style="color:#38bdf8; letter-spacing:0.08em;">KINETIC SCULPTURE</strong>
+        <label class="stat">WIND:
+          <input id="wind-slider" type="range" min="0" max="100" value="55" />
+          <strong id="wind-val">55%</strong>
+        </label>
+      </div>
+      <div class="toolbar-group">
+        <button id="btn-gust" type="button">Gust</button>
+        <button id="btn-marble" type="button">+ Marble</button>
+        <button id="btn-pause" type="button">Pause</button>
+        <span class="stat">MARBLES: <strong id="marble-count">0</strong></span>
+      </div>
+    </div>
+    <canvas id="canvas" width="960" height="540"></canvas>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const windSlider = document.getElementById("wind-slider");
+    const windVal = document.getElementById("wind-val");
+    const btnGust = document.getElementById("btn-gust");
+    const btnMarble = document.getElementById("btn-marble");
+    const btnPause = document.getElementById("btn-pause");
+    const marbleCountEl = document.getElementById("marble-count");
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const WATER_Y = 428;
+
+    // ---------------------------------------------------------
+    // CUSTOM STATE
+    // ---------------------------------------------------------
+    const state = {
+      time: 0,
+      windBase: 0.55,
+      gustBoost: 0,
+      paused: false,
+      turbineAngle: 0,
+      wheelAngle: 0,
+      gearAngles: [0, 0, 0],
+      waterOffset: 0,
+      marbles: [],
+      windStreaks: [],
+      ripples: [],
+      splashParticles: [],
+    };
+
+    // Marble tracks (array of waypoints)
+    const tracks = [
+      // Main upper sweeping track across bridges to lower return
+      [
+        { x: 60, y: 150 },
+        { x: 195, y: 175 },
+        { x: 315, y: 215 },
+        { x: 450, y: 205 },
+        { x: 585, y: 245 },
+        { x: 705, y: 270 },
+        { x: 845, y: 315 },
+        { x: 910, y: 335 },
+      ],
+      // Secondary lower bridge track
+      [
+        { x: 890, y: 235 },
+        { x: 755, y: 255 },
+        { x: 635, y: 295 },
+        { x: 510, y: 310 },
+        { x: 390, y: 335 },
+        { x: 245, y: 325 },
+        { x: 115, y: 365 },
+        { x: 50, y: 385 },
+      ],
+    ];
+
+    const marbleColors = ["#f59e0b", "#38bdf8", "#fb7185", "#34d399", "#c084fc", "#facc15"];
+
+    function spawnMarble(trackIndex = Math.floor(Math.random() * tracks.length)) {
+      state.marbles.push({
+        trackIndex,
+        seg: 0,
+        t: 0,
+        speed: 0.55 + Math.random() * 0.45,
+        radius: 6 + Math.random() * 2.5,
+        color: marbleColors[Math.floor(Math.random() * marbleColors.length)],
+        x: tracks[trackIndex][0].x,
+        y: tracks[trackIndex][0].y,
+      });
+    }
+
+    for (let i = 0; i < 6; i++) {
+      spawnMarble(i % tracks.length);
+      state.marbles[i].seg = i % (tracks[i % tracks.length].length - 1);
+      state.marbles[i].t = Math.random();
+    }
+
+    for (let i = 0; i < 24; i++) {
+      state.windStreaks.push({
+        x: Math.random() * W,
+        y: 30 + Math.random() * (WATER_Y - 50),
+        len: 40 + Math.random() * 75,
+        speed: 70 + Math.random() * 110,
+        alpha: 0.08 + Math.random() * 0.18,
+      });
+    }
+
+    // ---------------------------------------------------------
+    // HELPERS & DRAWING PRIMITIVES
+    // ---------------------------------------------------------
+    function drawGear(cx, cy, radius, teeth, angle, color, rimColor) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      const outer = radius + 7;
+      const inner = radius - 3;
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const a0 = (i / teeth) * Math.PI * 2;
+        const a1 = a0 + (Math.PI * 2) / (teeth * 4);
+        const a2 = a0 + (Math.PI * 2) / (teeth * 2);
+        const a3 = a0 + (3 * Math.PI * 2) / (teeth * 4);
+        if (i === 0) ctx.moveTo(Math.cos(a0) * inner, Math.sin(a0) * inner);
+        else ctx.lineTo(Math.cos(a0) * inner, Math.sin(a0) * inner);
+        ctx.lineTo(Math.cos(a1) * outer, Math.sin(a1) * outer);
+        ctx.lineTo(Math.cos(a2) * outer, Math.sin(a2) * outer);
+        ctx.lineTo(Math.cos(a3) * inner, Math.sin(a3) * inner);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Spokes
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.56, 0, Math.PI * 2);
+      ctx.fillStyle = "#121a24";
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * radius * 0.56, Math.sin(a) * radius * 0.56);
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.16, 0, Math.PI * 2);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawWindTurbine(x, y, mastH, bladeLen, angle, blades = 5, accent = "#e2e8f0") {
+      // Support mast truss
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y + mastH);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + 14, y + mastH);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i <= 5; i++) {
+        const p = i / 6;
+        const w = 14 * p;
+        const py = y + mastH * p;
+        ctx.beginPath();
+        ctx.moveTo(x - w, py);
+        ctx.lineTo(x + w, py);
+        ctx.stroke();
+      }
+
+      // Rotating sail blades
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      for (let i = 0; i < blades; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI * 2) / blades);
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -bladeLen);
+        ctx.stroke();
+
+        // Kinetic sail fin
+        ctx.fillStyle = i % 2 === 0 ? accent : "rgba(56, 189, 248, 0.78)";
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.quadraticCurveTo(18, -bladeLen * 0.55, 6, -bladeLen);
+        ctx.lineTo(0, -bladeLen + 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBridge(x1, y1, x2, y2, sag, sway) {
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2 + sag + sway;
+
+      // Support cables
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 - 24);
+      ctx.quadraticCurveTo(midX, midY - 12, x2, y2 - 24);
+      ctx.stroke();
+
+      // Bridge deck
+      ctx.strokeStyle = "#92623a";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(midX, midY, x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#d4a373";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 - 1);
+      ctx.quadraticCurveTo(midX, midY - 1, x2, y2 - 1);
+      ctx.stroke();
+
+      // Vertical hangers & slats
+      const steps = 10;
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const bx = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * midX + t * t * x2;
+        const by = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * midY + t * t * y2;
+        const cy = (1 - t) * (1 - t) * (y1 - 24) + 2 * (1 - t) * t * (midY - 12) + t * t * (y2 - 24);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(bx, cy);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+    }
+
+    function drawWaterWheel(cx, cy, r, angle) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.strokeStyle = "#b45309";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI * 2) / 8;
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (r + 10), Math.sin(a) * (r + 10));
+        ctx.stroke();
+
+        // Paddle
+        ctx.fillStyle = "#92400e";
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillRect(r - 4, -5, 16, 10);
+        ctx.restore();
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawTrack(pts, color) {
+      // Shadow rail
+      ctx.strokeStyle = "rgba(0,0,0,0.45)";
+      ctx.lineWidth = 9;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y + 4);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y + 4);
+      ctx.stroke();
+
+      // Main rail bed
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+
+      // Metallic highlight
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y - 1.5);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y - 1.5);
+      ctx.stroke();
+    }
+
+    // ---------------------------------------------------------
+    // UPDATE
+    // ---------------------------------------------------------
+    function update(dt) {
+      if (state.paused) return;
+
+      state.time += dt;
+      if (state.gustBoost > 0) {
+        state.gustBoost = Math.max(0, state.gustBoost - dt * 0.45);
+      }
+
+      const wind = state.windBase + state.gustBoost + Math.sin(state.time * 0.8) * 0.08;
+      const effectiveWind = Math.max(0.05, wind);
+
+      state.turbineAngle += dt * (0.4 + effectiveWind * 2.6);
+      state.wheelAngle += dt * (0.35 + effectiveWind * 1.1);
+      state.gearAngles[0] += dt * (0.25 + effectiveWind * 1.5);
+      state.gearAngles[1] -= dt * (0.25 + effectiveWind * 1.5) * (10 / 7);
+      state.gearAngles[2] += dt * (0.25 + effectiveWind * 1.5) * (10 / 12);
+      state.waterOffset = (state.waterOffset + dt * (28 + effectiveWind * 65)) % 60;
+
+      // Wind streaks
+      for (const s of state.windStreaks) {
+        s.x += s.speed * (0.4 + effectiveWind * 1.9) * dt;
+        if (s.x > W + s.len) {
+          s.x = -s.len;
+          s.y = 30 + Math.random() * (WATER_Y - 50);
+        }
+      }
+
+      // Rolling marbles along tracks
+      for (const m of state.marbles) {
+        const pts = tracks[m.trackIndex];
+        const a = pts[m.seg];
+        const b = pts[m.seg + 1];
+        const segLen = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const slope = (b.y - a.y) / segLen;
+        const speedFactor = m.speed * (0.8 + effectiveWind * 0.7 + Math.max(0, slope) * 1.1);
+
+        m.t += (dt * speedFactor * 115) / segLen;
+        if (m.t >= 1) {
+          m.t = 0;
+          m.seg += 1;
+          if (m.seg >= pts.length - 1) {
+            m.seg = 0;
+          }
+        }
+
+        const p0 = pts[m.seg];
+        const p1 = pts[m.seg + 1];
+        m.x = p0.x + (p1.x - p0.x) * m.t;
+        m.y = p0.y + (p1.y - p0.y) * m.t - m.radius - 2;
+      }
+
+      // Waterwheel splash particles
+      if (Math.random() < effectiveWind * 0.6) {
+        state.splashParticles.push({
+          x: 500 + (Math.random() - 0.5) * 40,
+          y: WATER_Y + 2,
+          vx: 25 + Math.random() * 55,
+          vy: -35 - Math.random() * 50,
+          life: 0.45 + Math.random() * 0.3,
+          maxLife: 0.75,
+        });
+      }
+      for (let i = state.splashParticles.length - 1; i >= 0; i--) {
+        const sp = state.splashParticles[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += 180 * dt;
+        sp.life -= dt;
+        if (sp.life <= 0) state.splashParticles.splice(i, 1);
+      }
+
+      marbleCountEl.textContent = state.marbles.length;
+    }
+
+    // ---------------------------------------------------------
+    // RENDER
+    // ---------------------------------------------------------
+    function render() {
+      // Sky gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, WATER_Y);
+      sky.addColorStop(0, "#0b1420");
+      sky.addColorStop(0.55, "#132338");
+      sky.addColorStop(1, "#1e324a");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, WATER_Y);
+
+      // Soft horizon glow
+      const glow = ctx.createRadialGradient(780, 120, 20, 780, 120, 240);
+      glow.addColorStop(0, "rgba(251, 191, 36, 0.16)");
+      glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, WATER_Y);
+
+      // Wind streaks
+      ctx.strokeStyle = "#bae6fd";
+      ctx.lineWidth = 1.25;
+      for (const s of state.windStreaks) {
+        ctx.globalAlpha = s.alpha;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + s.len, s.y + Math.sin(state.time * 2 + s.y) * 3);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Distant hills
+      ctx.fillStyle = "#162435";
+      ctx.beginPath();
+      ctx.moveTo(0, WATER_Y);
+      ctx.quadraticCurveTo(180, 320, 390, 390);
+      ctx.quadraticCurveTo(640, 290, 960, 385);
+      ctx.lineTo(960, WATER_Y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Stone piers / towers
+      const piers = [
+        { x: 185, y: 180, w: 38 },
+        { x: 430, y: 210, w: 42 },
+        { x: 690, y: 270, w: 38 },
+      ];
+      for (const p of piers) {
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(p.x, p.y, p.w, WATER_Y - p.y + 12);
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(p.x, p.y, p.w, WATER_Y - p.y + 12);
+      }
+
+      // Wind-powered kinetic sculptures (turbines)
+      drawWindTurbine(204, 130, 140, 66, state.turbineAngle, 5, "#f8fafc");
+      drawWindTurbine(710, 155, 165, 76, -state.turbineAngle * 0.85, 6, "#fde68a");
+      drawWindTurbine(451, 145, 125, 50, state.turbineAngle * 1.25, 4, "#bae6fd");
+
+      // Interlocking mechanical gears
+      drawGear(345, 315, 36, 10, state.gearAngles[0], "#334155", "#94a3b8");
+      drawGear(398, 286, 25, 7, state.gearAngles[1], "#475569", "#cbd5e1");
+      drawGear(292, 342, 42, 12, state.gearAngles[2], "#1e293b", "#f59e0b");
+
+      // Swaying narrow suspension bridges
+      const sway = Math.sin(state.time * 2.2) * (1.5 + (state.windBase + state.gustBoost) * 4);
+      drawBridge(210, 200, 440, 212, 18, sway);
+      drawBridge(465, 224, 700, 272, 22, -sway * 0.8);
+      drawBridge(120, 365, 390, 338, 16, sway * 0.6);
+
+      // Rolling marble paths
+      drawTrack(tracks[0], "#94a3b8");
+      drawTrack(tracks[1], "#fbbf24");
+
+      // Marbles
+      for (const m of state.marbles) {
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
+        const mg = ctx.createRadialGradient(m.x - 2, m.y - 2, 1, m.x, m.y, m.radius);
+        mg.addColorStop(0, "#ffffff");
+        mg.addColorStop(0.35, m.color);
+        mg.addColorStop(1, "#0f172a");
+        ctx.fillStyle = mg;
+        ctx.fill();
+      }
+
+      // Rotating waterwheel dipping into canal
+      drawWaterWheel(500, WATER_Y - 12, 44, state.wheelAngle);
+
+      // Water area
+      const waterGrad = ctx.createLinearGradient(0, WATER_Y, 0, H);
+      waterGrad.addColorStop(0, "#0c4a6e");
+      waterGrad.addColorStop(0.5, "#075985");
+      waterGrad.addColorStop(1, "#082f49");
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(0, WATER_Y, W, H - WATER_Y);
+
+      // Animated water surface wave & currents
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 20) {
+        const y = WATER_Y + Math.sin((x + state.waterOffset * 2) * 0.04) * 3;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
+      ctx.lineWidth = 1.5;
+      for (let row = 0; row < 4; row++) {
+        const ry = WATER_Y + 22 + row * 24;
+        for (let x = -60 + state.waterOffset; x < W; x += 90) {
+          ctx.beginPath();
+          ctx.moveTo(x, ry);
+          ctx.lineTo(x + 36, ry);
+          ctx.stroke();
+        }
+      }
+
+      // Splashes
+      ctx.fillStyle = "#e0f2fe";
+      for (const sp of state.splashParticles) {
+        ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // ---------------------------------------------------------
+    // CONTROLS & LOOP
+    // ---------------------------------------------------------
+    windSlider.addEventListener("input", () => {
+      state.windBase = Number(windSlider.value) / 100;
+      windVal.textContent = `${windSlider.value}%`;
+    });
+
+    btnGust.addEventListener("click", () => {
+      state.gustBoost = 0.85;
+    });
+
+    btnMarble.addEventListener("click", () => {
+      if (state.marbles.length < 30) spawnMarble();
+    });
+
+    btnPause.addEventListener("click", () => {
+      state.paused = !state.paused;
+      btnPause.textContent = state.paused ? "Resume" : "Pause";
+    });
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
