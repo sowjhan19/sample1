@@ -3,53 +3,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>The Kinetic Micrometer</title>
+  <title>Kinetic Micrometer — 2D Strategy Game</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <div id="app">
     <header class="hud-bar">
       <div class="brand">
-        <span class="badge">KM-01</span>
-        <h1>The Kinetic Micrometer</h1>
+        <span class="brand-dot"></span>
+        <h1>KINETIC MICROMETER</h1>
       </div>
-      <div class="hud-stats">
-        <div class="stat">
-          <span class="label">Turn</span>
-          <span id="hud-turn" class="value">1</span>
+      <div class="hud-metrics">
+        <div class="metric">
+          <span class="metric-label">LEVEL</span>
+          <span id="hud-level" class="metric-value">01</span>
         </div>
-        <div class="stat">
-          <span class="label">Active</span>
-          <span id="hud-player" class="value accent-cyan">Alpha</span>
+        <div class="metric">
+          <span class="metric-label">SHOTS</span>
+          <span id="hud-shots" class="metric-value">05</span>
         </div>
-        <div class="stat">
-          <span class="label">Impulse</span>
-          <span id="hud-impulse" class="value">0.00 mm</span>
+        <div class="metric">
+          <span class="metric-label">SCORE</span>
+          <span id="hud-score" class="metric-value">0000</span>
         </div>
-        <div class="stat">
-          <span class="label">Score</span>
-          <span id="hud-score" class="value">0 : 0</span>
+        <div class="metric">
+          <span class="metric-label">Δ DIST</span>
+          <span id="hud-distance" class="metric-value">0.0 μm</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">ANGLE</span>
+          <span id="hud-angle" class="metric-value">0.0°</span>
         </div>
       </div>
       <div class="hud-actions">
-        <button id="btn-end-turn" class="btn">End Turn</button>
-        <button id="btn-reset" class="btn btn-secondary">Reset</button>
+        <button id="btn-reset" class="btn" type="button">Reset</button>
+        <button id="btn-next" class="btn btn-accent" type="button" hidden>Next</button>
       </div>
     </header>
 
     <main class="canvas-stage">
-      <canvas id="game-canvas"></canvas>
-      <div id="status-banner" class="status-banner">
-        Drag a unit to aim and set kinetic impulse. Release to launch.
+      <canvas id="game-canvas" width="960" height="540" aria-label="Kinetic Micrometer game board"></canvas>
+
+      <div id="overlay-message" class="overlay-card" hidden>
+        <h2 id="overlay-title">KINETIC MICROMETER</h2>
+        <p id="overlay-body">Drag from the cyan striker to measure force and angle. Release to launch and capture every amber target node.</p>
+        <button id="btn-overlay-action" class="btn btn-accent" type="button">Start Calibration</button>
       </div>
     </main>
 
-    <footer class="footer-bar">
-      <span>Grid: 1.00 mm precision &bull; Click &amp; drag your unit to launch</span>
-      <span>Shortcuts: <kbd>R</kbd> Reset &bull; <kbd>Space</kbd> End Turn</span>
+    <footer class="control-strip">
+      <span><strong>Drag</strong> striker to aim &amp; measure</span>
+      <span><strong>Space</strong> skip/next when cleared</span>
+      <span><strong>R</strong> reset current level</span>
     </footer>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/game.js"></script>
 </body>
 </html>

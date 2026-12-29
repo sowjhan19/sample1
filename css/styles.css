@@ -1,194 +1,206 @@
 :root {
-  --bg: #0b1016;
-  --panel: #121a24;
-  --panel-border: #233041;
-  --text: #e6edf5;
-  --muted: #8ea0b5;
+  --bg: #0b0f14;
+  --panel: #121821;
+  --panel-border: #243041;
+  --text: #e6edf3;
+  --muted: #7f8ea3;
   --cyan: #38bdf8;
   --amber: #f59e0b;
+  --emerald: #10b981;
   --danger: #f43f5e;
-  --grid-minor: rgba(56, 189, 248, 0.08);
-  --grid-major: rgba(56, 189, 248, 0.2);
+  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 html,
 body {
+  margin: 0;
   height: 100%;
-  background: var(--bg);
+  background: radial-gradient(circle at top, #131b26 0%, var(--bg) 60%);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  overflow: hidden;
+  font-family: var(--sans);
 }
 
 #app {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  height: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
 }
 
 .hud-bar {
+  width: min(960px, 100%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.65rem 1.1rem;
+  gap: 12px;
+  padding: 10px 16px;
   background: var(--panel);
-  border-bottom: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 10px;
 }
 
-.badge {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.72rem;
-  padding: 0.2rem 0.45rem;
-  border-radius: 4px;
-  border: 1px solid var(--cyan);
-  color: var(--cyan);
-  background: rgba(56, 189, 248, 0.1);
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 12px var(--cyan);
 }
 
 .brand h1 {
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.14em;
+  font-family: var(--mono);
+  font-weight: 700;
 }
 
-.hud-stats {
+.hud-metrics {
   display: flex;
-  align-items: center;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
-.stat {
+.metric {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  min-width: 68px;
+  align-items: flex-end;
+  line-height: 1.1;
 }
 
-.stat .label {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.metric-label {
+  font-size: 0.65rem;
   color: var(--muted);
+  letter-spacing: 0.1em;
+  font-family: var(--mono);
 }
 
-.stat .value {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.92rem;
+.metric-value {
+  font-size: 0.95rem;
+  font-family: var(--mono);
   font-weight: 600;
-}
-
-.accent-cyan {
-  color: var(--cyan);
-}
-
-.accent-amber {
-  color: var(--amber);
+  color: var(--text);
 }
 
 .hud-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .btn {
-  cursor: pointer;
-  border: 1px solid var(--cyan);
-  background: rgba(56, 189, 248, 0.16);
+  appearance: none;
+  border: 1px solid var(--panel-border);
+  background: #1a2330;
   color: var(--text);
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 0.4rem 0.8rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  padding: 7px 14px;
   border-radius: 6px;
-  transition: background 0.15s ease, transform 0.1s ease;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
 }
 
 .btn:hover {
-  background: rgba(56, 189, 248, 0.28);
+  background: #222e40;
+  border-color: var(--muted);
 }
 
 .btn:active {
   transform: translateY(1px);
 }
 
-.btn-secondary {
-  border-color: var(--panel-border);
-  background: transparent;
-  color: var(--muted);
+.btn-accent {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--cyan);
+  color: #dbeafe;
 }
 
-.btn-secondary:hover {
-  color: var(--text);
-  border-color: var(--muted);
-  background: rgba(255, 255, 255, 0.05);
+.btn-accent:hover {
+  background: rgba(56, 189, 248, 0.28);
 }
 
 .canvas-stage {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
+  width: min(960px, 100%);
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
   overflow: hidden;
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  background: #0a0f16;
 }
 
 #game-canvas {
   width: 100%;
   height: 100%;
-  max-width: 1120px;
-  max-height: 680px;
-  border-radius: 8px;
-  border: 1px solid var(--panel-border);
-  background: radial-gradient(circle at 50% 50%, #111b27 0%, #090e14 100%);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-  touch-action: none;
+  display: block;
   cursor: crosshair;
+  touch-action: none;
 }
 
-.status-banner {
+.overlay-card {
   position: absolute;
-  bottom: 1.75rem;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 0.4rem 0.9rem;
-  border-radius: 999px;
-  background: rgba(18, 26, 36, 0.88);
-  border: 1px solid var(--panel-border);
-  color: var(--muted);
-  font-size: 0.8rem;
-  pointer-events: none;
-  backdrop-filter: blur(6px);
-}
-
-.footer-bar {
+  inset: 0;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: center;
-  padding: 0.45rem 1.1rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-  background: var(--panel);
-  border-top: 1px solid var(--panel-border);
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(11, 15, 20, 0.78);
+  backdrop-filter: blur(4px);
 }
 
-kbd {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.7rem;
-  padding: 0.1rem 0.35rem;
-  border-radius: 3px;
-  border: 1px solid var(--panel-border);
-  background: var(--bg);
+.overlay-card[hidden] {
+  display: none;
+}
+
+.overlay-card h2 {
+  margin: 0;
+  font-family: var(--mono);
+  letter-spacing: 0.12em;
+  font-size: 1.35rem;
+  color: var(--cyan);
+}
+
+.overlay-card p {
+  margin: 0;
+  max-width: 440px;
+  color: var(--text);
+  opacity: 0.88;
+  line-height: 1.5;
+  font-size: 0.92rem;
+}
+
+.control-strip {
+  width: min(960px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-family: var(--mono);
+}
+
+.control-strip strong {
   color: var(--text);
 }
