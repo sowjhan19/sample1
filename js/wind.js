@@ -27,6 +27,21 @@ export class WindSculptureSystem {
       { x: 710, y: 155, mastH: 165, bladeLen: 76, blades: 6, speedMul: -0.85, accent: "#fde68a" },
       { x: 451, y: 145, mastH: 125, bladeLen: 50, blades: 4, speedMul: 1.25, accent: "#bae6fd" },
     ];
+
+    // Stalling gust lull cycle state
+    this.lullIntervalSec = options.lullIntervalSec ?? 16;
+    this.lullDurationSec = options.lullDurationSec ?? 4.5;
+    this.lullCooldown = this.lullIntervalSec;
+    this.lullRemaining = 0;
+    this.isLullActive = false;
+  }
+
+  /** Trigger a stalling gust lull that drops wind to near-zero. */
+  triggerLull(durationSec = this.lullDurationSec) {
+    this.isLullActive = true;
+    this.lullRemaining = durationSec;
+    GAME_STATE.wind.gustBoost = 0;
+    GAME_STATE.wind.effectiveStrength = 0.05;
   }
 
   /** Trigger a sudden wind gust that pushes turbines and micrometer cranks. */
@@ -39,9 +54,28 @@ export class WindSculptureSystem {
     }
   }
 
-  /** Update wind state, kinetic streaks, and continuous crank torque. */
+  /** Update wind state, stalling gust lulls, kinetic streaks, and crank torque. */
   update(dt) {
-    updateWindState(dt);
+    // Periodic stalling gust lull cycle
+    if (this.isLullActive) {
+      this.lullRemaining -= dt;
+      GAME_STATE.wind.gustBoost = 0;
+      GAME_STATE.wind.effectiveStrength = 0.05;
+      GAME_STATE.wind.turbineAngleRad += dt * 0.12;
+      if (this.lullRemaining <= 0) {
+        this.isLullActive = false;
+        this.lullCooldown = this.lullIntervalSec;
+        // Snap back with a challenging recovery gust
+        this.triggerGust(0.75);
+      }
+    } else {
+      this.lullCooldown -= dt;
+      updateWindState(dt);
+      if (this.lullCooldown <= 0) {
+        this.triggerLull();
+      }
+    }
+
     const wind = GAME_STATE.wind.effectiveStrength;
     const t = GAME_STATE.timer.elapsedSec;
 
@@ -115,6 +149,19 @@ export class WindSculptureSystem {
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fillStyle = "#f59e0b";
       ctx.fill();
+      ctx.restore();
+    }
+
+    if (this.isLullActive) {
+      ctx.save();
+      ctx.font = '700 12px Consolas, "Courier New", monospace';
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText(
+        `STALLING GUST LULL  ${this.lullRemaining.toFixed(1)}s`,
+        this.width / 2,
+        28
+      );
       ctx.restore();
     }
   }
