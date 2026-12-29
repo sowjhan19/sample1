@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D HTML5 Canvas Scene — Sprite Collision</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #0b0f17;
+      color: #e2e8f0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .canvas-wrap {
+      position: relative;
+      border: 1px solid #263246;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    canvas {
+      display: block;
+      width: min(92vw, 900px);
+      height: auto;
+      aspect-ratio: 16 / 9;
+      background: #0f172a;
+    }
+    .hint {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      font-family: Consolas, monospace;
+    }
+    .hint strong { color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="canvas-wrap">
+    <canvas id="scene" width="960" height="540"></canvas>
+  </div>
+  <div class="hint">
+    <strong>WASD / Arrows</strong> Move &nbsp;|&nbsp;
+    <strong>P</strong> Pause &nbsp;|&nbsp;
+    <strong>R</strong> Restart
+  </div>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    // ---------------------------------------------------------
+    // 1. CUSTOM STATE VARIABLES
+    // ---------------------------------------------------------
+    const sceneState = {
+      width: canvas.width,
+      height: canvas.height,
+      score: 0,
+      health: 3,
+      maxHealth: 3,
+      combo: 0,
+      level: 1,
+      elapsedTime: 0,
+      isPaused: false,
+      isGameOver: false,
+      lastCollision: "None",
+      invulnTimer: 0,
+      screenShake: 0,
+      keys: new Set(),
+      player: null,
+      enemies: [],
+      pickups: [],
+      particles: [],
+    };
+
+    // ---------------------------------------------------------
+    // 2. PROCEDURAL SPRITE FACTORY (Offscreen Canvas Sprites)
+    // ---------------------------------------------------------
+    function createPlayerSprite(size) {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      g.translate(size / 2, size / 2);
+
+      g.fillStyle = "#38bdf8";
+      g.strokeStyle = "#e0f2fe";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(0, -size * 0.42);
+      g.lineTo(size * 0.36, size * 0.36);
+      g.lineTo(0, size * 0.18);
+      g.lineTo(-size * 0.36, size * 0.36);
+      g.closePath();
+      g.fill();
+      g.stroke();
+
+      g.fillStyle = "#0ea5e9";
+      g.beginPath();
+      g.arc(0, -2, size * 0.12, 0, Math.PI * 2);
+      g.fill();
+      return c;
+    }
+
+    function createEnemySprite(size) {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      g.translate(size / 2, size / 2);
+
+      g.fillStyle = "#f43f5e";
+      g.strokeStyle = "#fecdd3";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(-size * 0.38, -size * 0.38, size * 0.76, size * 0.76, 6);
+      g.fill();
+      g.stroke();
+
+      g.fillStyle = "#881337";
+      g.fillRect(-size * 0.18, -size * 0.1, size * 0.12, size * 0.14);
+      g.fillRect(size * 0.06, -size * 0.1, size * 0.12, size * 0.14);
+      return c;
+    }
+
+    function createPickupSprite(size) {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      g.translate(size / 2, size / 2);
+
+      const grad = g.createRadialGradient(0, 0, 2, 0, 0, size * 0.45);
+      grad.addColorStop(0, "#fef3c7");
+      grad.addColorStop(0.5, "#f59e0b");
+      grad.addColorStop(1, "rgba(245, 158, 11, 0)");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(0, 0, size * 0.45, 0, Math.PI * 2);
+      g.fill();
+
+      g.fillStyle = "#fbbf24";
+      g.strokeStyle = "#fffbeb";
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(0, 0, size * 0.24, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      return c;
+    }
+
+    const SPRITES = {
+      player: createPlayerSprite(44),
+      enemy: createEnemySprite(38),
+      pickup: createPickupSprite(32),
+    };
+
+    // ---------------------------------------------------------
+    // 3. SPRITE COLLISION HELPERS (AABB & Circle)
+    // ---------------------------------------------------------
+    function checkAABB(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+    }
+
+    function checkCircle(a, b) {
+      const ax = a.x + a.w / 2;
+      const ay = a.y + a.h / 2;
+      const bx = b.x + b.w / 2;
+      const by = b.y + b.h / 2;
+      const ar = Math.min(a.w, a.h) * 0.42;
+      const br = Math.min(b.w, b.h) * 0.42;
+      const dx = ax - bx;
+      const dy = ay - by;
+      return dx * dx + dy * dy <= (ar + br) * (ar + br);
+    }
+
+    // ---------------------------------------------------------
+    // 4. ENTITY SETUP & HELPERS
+    // ---------------------------------------------------------
+    function spawnBurst(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 50 + Math.random() * 140;
+        sceneState.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          color,
+        });
+      }
+    }
+
+    function randomPickup() {
+      const size = 32;
+      return {
+        x: 60 + Math.random() * (sceneState.width - 120),
+        y: 90 + Math.random() * (sceneState.height - 150),
+        w: size,
+        h: size,
+        sprite: SPRITES.pickup,
+        bob: Math.random() * Math.PI * 2,
+      };
+    }
+
+    function createEnemy(speedScale = 1) {
+      const size = 38;
+      return {
+        x: 100 + Math.random() * (sceneState.width - 200),
+        y: 100 + Math.random() * (sceneState.height - 180),
+        w: size,
+        h: size,
+        vx: (Math.random() < 0.5 ? -1 : 1) * (95 + Math.random() * 80) * speedScale,
+        vy: (Math.random() < 0.5 ? -1 : 1) * (80 + Math.random() * 70) * speedScale,
+        sprite: SPRITES.enemy,
+      };
+    }
+
+    function resetScene() {
+      sceneState.score = 0;
+      sceneState.health = sceneState.maxHealth;
+      sceneState.combo = 0;
+      sceneState.level = 1;
+      sceneState.elapsedTime = 0;
+      sceneState.isPaused = false;
+      sceneState.isGameOver = false;
+      sceneState.lastCollision = "None";
+      sceneState.invulnTimer = 0;
+      sceneState.screenShake = 0;
+      sceneState.particles = [];
+
+      sceneState.player = {
+        x: sceneState.width / 2 - 22,
+        y: sceneState.height / 2 - 22,
+        w: 44,
+        h: 44,
+        speed: 280,
+        sprite: SPRITES.player,
+      };
+
+      sceneState.enemies = [createEnemy(1), createEnemy(1), createEnemy(1.1)];
+      sceneState.pickups = [randomPickup(), randomPickup(), randomPickup()];
+    }
+
+    // ---------------------------------------------------------
+    // 5. UPDATE LOGIC
+    // ---------------------------------------------------------
+    function update(dt) {
+      if (sceneState.isPaused || sceneState.isGameOver) return;
+
+      sceneState.elapsedTime += dt;
+      if (sceneState.invulnTimer > 0) sceneState.invulnTimer -= dt;
+      if (sceneState.screenShake > 0) sceneState.screenShake = Math.max(0, sceneState.screenShake - dt * 18);
+
+      // Player movement
+      const p = sceneState.player;
+      let mx = 0;
+      let my = 0;
+      if (sceneState.keys.has("ArrowLeft") || sceneState.keys.has("KeyA")) mx -= 1;
+      if (sceneState.keys.has("ArrowRight") || sceneState.keys.has("KeyD")) mx += 1;
+      if (sceneState.keys.has("ArrowUp") || sceneState.keys.has("KeyW")) my -= 1;
+      if (sceneState.keys.has("ArrowDown") || sceneState.keys.has("KeyS")) my += 1;
+
+      if (mx !== 0 && my !== 0) {
+        const inv = 1 / Math.SQRT2;
+        mx *= inv;
+        my *= inv;
+      }
+
+      p.x = Math.max(0, Math.min(sceneState.width - p.w, p.x + mx * p.speed * dt));
+      p.y = Math.max(54, Math.min(sceneState.height - p.h, p.y + my * p.speed * dt));
+
+      // Enemy movement & wall bounce
+      for (const e of sceneState.enemies) {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+
+        if (e.x <= 0 || e.x + e.w >= sceneState.width) {
+          e.vx *= -1;
+          e.x = Math.max(0, Math.min(sceneState.width - e.w, e.x));
+        }
+        if (e.y <= 54 || e.y + e.h >= sceneState.height) {
+          e.vy *= -1;
+          e.y = Math.max(54, Math.min(sceneState.height - e.h, e.y));
+        }
+
+        // Player <-> Enemy AABB collision
+        if (sceneState.invulnTimer <= 0 && checkAABB(p, e)) {
+          sceneState.health -= 1;
+          sceneState.combo = 0;
+          sceneState.invulnTimer = 1.2;
+          sceneState.screenShake = 8;
+          sceneState.lastCollision = "Enemy (AABB Hit)";
+          spawnBurst(p.x + p.w / 2, p.y + p.h / 2, "#f43f5e", 18);
+
+          if (sceneState.health <= 0) {
+            sceneState.isGameOver = true;
+          }
+        }
+      }
+
+      // Player <-> Pickup Circle collision
+      for (let i = sceneState.pickups.length - 1; i >= 0; i--) {
+        const item = sceneState.pickups[i];
+        item.bob += dt * 4;
+        if (checkCircle(p, item)) {
+          sceneState.combo += 1;
+          sceneState.score += 100 * sceneState.combo;
+          sceneState.lastCollision = `Pickup (+${100 * sceneState.combo})`;
+          spawnBurst(item.x + item.w / 2, item.y + item.h / 2, "#fbbf24", 14);
+          sceneState.pickups[i] = randomPickup();
+
+          const nextLevel = Math.floor(sceneState.score / 800) + 1;
+          if (nextLevel > sceneState.level) {
+            sceneState.level = nextLevel;
+            sceneState.enemies.push(createEnemy(1 + (sceneState.level - 1) * 0.12));
+          }
+        }
+      }
+
+      // Particles
+      for (let i = sceneState.particles.length - 1; i >= 0; i--) {
+        const pt = sceneState.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) sceneState.particles.splice(i, 1);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 6. RENDERING
+    // ---------------------------------------------------------
+    function drawGrid() {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= sceneState.width; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 54);
+        ctx.lineTo(x, sceneState.height);
+        ctx.stroke();
+      }
+      for (let y = 54; y <= sceneState.height; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(sceneState.width, y);
+        ctx.stroke();
+      }
+    }
+
+    function drawHUD() {
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(0, 0, sceneState.width, 54);
+      ctx.strokeStyle = "#263246";
+      ctx.beginPath();
+      ctx.moveTo(0, 54);
+      ctx.lineTo(sceneState.width, 54);
+      ctx.stroke();
+
+      ctx.font = '600 14px Consolas, "Courier New", monospace';
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(`SCORE: ${sceneState.score}`, 20, 32);
+      ctx.fillText(`HP: ${"♥".repeat(Math.max(0, sceneState.health))}${"·".repeat(Math.max(0, sceneState.maxHealth - sceneState.health))}`, 170, 32);
+      ctx.fillText(`LVL: ${sceneState.level}`, 300, 32);
+      ctx.fillText(`COMBO: x${sceneState.combo}`, 390, 32);
+      ctx.fillText(`TIME: ${sceneState.elapsedTime.toFixed(1)}s`, 510, 32);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`COLLISION: ${sceneState.lastCollision}`, 650, 32);
+    }
+
+    function render() {
+      ctx.save();
+      if (sceneState.screenShake > 0) {
+        const sx = (Math.random() - 0.5) * sceneState.screenShake;
+        const sy = (Math.random() - 0.5) * sceneState.screenShake;
+        ctx.translate(sx, sy);
+      }
+
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, sceneState.width, sceneState.height);
+      drawGrid();
+
+      // Pickups
+      for (const item of sceneState.pickups) {
+        const offsetY = Math.sin(item.bob) * 4;
+        ctx.drawImage(item.sprite, item.x, item.y + offsetY, item.w, item.h);
+      }
+
+      // Enemies
+      for (const e of sceneState.enemies) {
+        ctx.drawImage(e.sprite, e.x, e.y, e.w, e.h);
+      }
+
+      // Player (blink during invulnerability)
+      const p = sceneState.player;
+      if (sceneState.invulnTimer <= 0 || Math.floor(sceneState.invulnTimer * 12) % 2 === 0) {
+        ctx.drawImage(p.sprite, p.x, p.y, p.w, p.h);
+      }
+
+      // Particles
+      for (const pt of sceneState.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+      drawHUD();
+
+      // Status overlays
+      if (sceneState.isPaused || sceneState.isGameOver) {
+        ctx.fillStyle = "rgba(11, 15, 23, 0.72)";
+        ctx.fillRect(0, 54, sceneState.width, sceneState.height - 54);
+        ctx.textAlign = "center";
+        ctx.fillStyle = sceneState.isGameOver ? "#f43f5e" : "#38bdf8";
+        ctx.font = '700 32px Consolas, "Courier New", monospace';
+        ctx.fillText(sceneState.isGameOver ? "GAME OVER" : "PAUSED", sceneState.width / 2, sceneState.height / 2 - 8);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = '15px Consolas, "Courier New", monospace';
+        ctx.fillText(
+          sceneState.isGameOver ? "Press R to restart" : "Press P to resume",
+          sceneState.width / 2,
+          sceneState.height / 2 + 24
+        );
+        ctx.textAlign = "left";
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 7. INPUT & MAIN LOOP
+    // ---------------------------------------------------------
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+        e.preventDefault();
+      }
+      sceneState.keys.add(e.code);
+
+      if (e.code === "KeyP" && !sceneState.isGameOver) {
+        sceneState.isPaused = !sceneState.isPaused;
+      } else if (e.code === "KeyR") {
+        resetScene();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      sceneState.keys.delete(e.code);
+    });
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    resetScene();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
