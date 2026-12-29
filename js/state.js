@@ -64,11 +64,13 @@ export function createInitialState() {
 
     // 5. Water Level & Flow State
     water: {
-      levelPct: 45.0,
-      baseLevelPct: 45.0,
-      riseRatePctPerSec: 0.45,
-      levelMm: 90.0,
-      surfaceY: 450.0,
+      levelPct: 35.0,
+      baseLevelPct: 35.0,
+      riseIntervalSec: 10.0,
+      riseTimerSec: 10.0,
+      riseStepPct: 8.0,
+      levelMm: 70.0,
+      surfaceY: 417.0,
       minPct: 15.0,
       maxPct: 98.0,
       floodWarningPct: 78.0,
@@ -78,6 +80,13 @@ export function createInitialState() {
       wheelAngleRad: 0.0,
       wheelRpm: 0.0,
     },
+
+    // Lower Control Levers (submerged when water.surfaceY <= lever.y)
+    controlLevers: [
+      { id: "L1", label: "Lower Drain Lever", y: 405, submerged: false, usable: true },
+      { id: "L2", label: "South Gate Lever", y: 375, submerged: false, usable: true },
+      { id: "L3", label: "Main Valve Lever", y: 345, submerged: false, usable: true },
+    ],
 
     // 6. Wind Condition State
     wind: {
@@ -147,11 +156,12 @@ export function updateWaterState(dt) {
   const t = GAME_STATE.timer.elapsedSec;
   const wind = GAME_STATE.wind.effectiveStrength;
 
-  // Gradually raise base water level throughout gameplay
-  water.baseLevelPct = Math.min(
-    water.maxPct,
-    water.baseLevelPct + water.riseRatePctPerSec * dt
-  );
+  // Step water level upward every 10 seconds
+  water.riseTimerSec -= dt;
+  if (water.riseTimerSec <= 0) {
+    water.riseTimerSec += water.riseIntervalSec;
+    water.baseLevelPct = Math.min(water.maxPct, water.baseLevelPct + water.riseStepPct);
+  }
 
   water.levelPct = Math.max(
     water.minPct,
@@ -161,6 +171,13 @@ export function updateWaterState(dt) {
   // Maps water level % to canvas Y coordinate (higher % = higher water = smaller Y)
   water.surfaceY = 475 - (water.levelPct / 100) * 165;
   water.isFlooding = water.levelPct >= water.floodWarningPct;
+
+  // Submerge lower control levers when water reaches their Y coordinate
+  for (const lever of GAME_STATE.controlLevers) {
+    lever.submerged = water.surfaceY <= lever.y;
+    lever.usable = !lever.submerged;
+  }
+
   water.flowRate = 0.5 + wind * 1.5;
   water.wavePhase = (water.wavePhase + dt * (28 + wind * 65)) % 60;
   water.wheelAngleRad += dt * (0.35 + wind * 1.1);
